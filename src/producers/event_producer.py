@@ -2,7 +2,7 @@ import json
 import uuid
 import time
 import random
-from datetime import datetime
+from datetime import datetime, timezone
 from faker import Faker
 from confluent_kafka import Producer
 import sys
@@ -45,7 +45,7 @@ def generate_events():
     while True:
         user_id = str(fake.uuid4())[:8]
         product = random.choice(PRODUCTS)
-        ts = datetime.utcnow().isoformat()
+        ts = datetime.now(timezone.utc).isoformat()
 
         emit(KAFKA_TOPIC_VIEWS, {
             "event_id": str(uuid.uuid4()),

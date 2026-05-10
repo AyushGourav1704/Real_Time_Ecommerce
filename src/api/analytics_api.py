@@ -5,8 +5,8 @@ from fastapi.security.api_key import APIKeyHeader
 from boto3.dynamodb.conditions import Attr
 import boto3
 from decimal import Decimal
-import sys, os, asyncio, json
-from datetime import datetime, timedelta
+import sys, os, asyncio, json, html, logging, re
+from datetime import datetime, timedelta, timezone
 
 sys.path.append(os.path.join(os.path.dirname(__file__), "../.."))
 from config.settings import AWS_REGION, DYNAMODB_TABLE_METRICS, API_KEY, ALERT_REVENUE_THRESHOLD, ALERT_ORDERS_THRESHOLD
@@ -44,7 +44,11 @@ def dashboard():
     return FileResponse(os.path.join(TEMPLATES_DIR, "dashboard.html"))
 
 
+_VALID_KEY = re.compile(r'^[\w#\-\.\s:]+$')
+
 def get_metric(key: str) -> dict:
+    if not key or not _VALID_KEY.match(key):
+        return {}
     resp = table.get_item(Key={"metric_key": key})
     item = resp.get("Item", {})
     return {k: float(v) if isinstance(v, Decimal) else v for k, v in item.items()}
@@ -63,7 +67,8 @@ def get_summary(response: Response, _=Depends(require_api_key)):
 @app.get("/analytics/product/{product_id}")
 def get_product_metrics(product_id: str, response: Response, _=Depends(require_api_key)):
     no_cache(response)
-    data = get_metric(f"product#{product_id}")
+    safe_id = html.escape(product_id)
+    data = get_metric(f"product#{safe_id}")
     if not data:
         raise HTTPException(status_code=404, detail="Product not found")
     return data
@@ -72,7 +77,8 @@ def get_product_metrics(product_id: str, response: Response, _=Depends(require_a
 @app.get("/analytics/category/{category}")
 def get_category_metrics(category: str, response: Response, _=Depends(require_api_key)):
     no_cache(response)
-    data = get_metric(f"category#{category}")
+    safe_cat = html.escape(category)
+    data = get_metric(f"category#{safe_cat}")
     if not data:
         raise HTTPException(status_code=404, detail="Category not found")
     return data
@@ -82,7 +88,7 @@ def get_category_metrics(category: str, response: Response, _=Depends(require_ap
 def get_live_revenue(response: Response, _=Depends(require_api_key)):
     no_cache(response)
     results = []
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     for i in range(5):
         minute = (now - timedelta(minutes=i)).strftime("%Y-%m-%d %H:%M")
         data = get_metric(f"minute#{minute}")
@@ -135,7 +141,7 @@ def get_alerts(_=Depends(require_api_key)):
 def build_ws_payload():
     """Collect all data needed for a WebSocket push."""
     summary = get_metric("global")
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     live = []
     for i in range(5):
         minute = (now - timedelta(minutes=i)).strftime("%Y-%m-%d %H:%M")
@@ -189,5 +195,7 @@ async def websocket_endpoint(websocket: WebSocket):
             payload = await loop.run_in_executor(None, build_ws_payload)
             await websocket.send_text(json.dumps(payload))
             await asyncio.sleep(2)
-    except (WebSocketDisconnect, Exception):
+    except WebSocketDisconnect:
         pass
+    except Exception as e:
+        logging.exception("WebSocket error: %s", e)

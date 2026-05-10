@@ -1,6 +1,6 @@
 import boto3
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 import sys, os
 
@@ -20,14 +20,14 @@ def upsert_metric(metric_key: str, field: str, increment: float):
         ExpressionAttributeNames={"#f": field, "#ts": "last_updated"},
         ExpressionAttributeValues={
             ":val": Decimal(str(increment)),
-            ":ts": datetime.utcnow().isoformat(),
+            ":ts": datetime.now(timezone.utc).isoformat(),
         },
     )
 
 
 def archive_event_to_s3(topic: str, event: dict):
     """Archive raw event to S3 partitioned by date/topic."""
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     key = f"raw/{topic}/{now.strftime('%Y/%m/%d/%H')}/{event['event_id']}.json"
     s3.put_object(
         Bucket=S3_BUCKET_RAW_EVENTS,

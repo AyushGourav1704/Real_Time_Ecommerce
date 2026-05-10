@@ -36,6 +36,10 @@ resource "aws_dynamodb_table" "metrics" {
     name = "metric_key"
     type = "S"
   }
+
+  point_in_time_recovery {
+    enabled = true
+  }
 }
 
 # ── S3 ────────────────────────────────────────────────────────────────────────
@@ -83,7 +87,16 @@ resource "aws_msk_cluster" "kafka" {
   }
 
   encryption_info {
-    encryption_in_transit { client_broker = "TLS_PLAINTEXT" }
+    encryption_in_transit { client_broker = "TLS" }
+  }
+
+  logging_info {
+    broker_logs {
+      cloudwatch_logs {
+        enabled   = true
+        log_group = "/msk/${var.project}/kafka"
+      }
+    }
   }
 }
 

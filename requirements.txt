@@ -3,5 +3,5 @@ fastapi==0.115.0
 uvicorn[standard]==0.30.6
 boto3==1.35.0
 pydantic==2.9.2
-python-dotenv==1.0.1
+python-dotenv==1.2.2
 faker==26.0.0

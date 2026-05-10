@@ -23,7 +23,11 @@ def make_consumer(topics: list, group_id: str) -> Consumer:
         'auto.offset.reset': 'earliest',
         'enable.auto.commit': True,
     })
-    c.subscribe(topics)
+    try:
+        c.subscribe(topics)
+    except Exception:
+        c.close()
+        raise
     return c
 
 
